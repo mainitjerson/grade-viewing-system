@@ -18,7 +18,9 @@ export const initialStudents: Student[] = [
 ];
 
 export const initialComponents: GradeComponent[] = [
-  { name: "Activities", type: "Coursework", max: "100", weight: "30%" },
-  { name: "Quizzes", type: "Assessment", max: "100", weight: "30%" },
-  { name: "Term Exams", type: "Examination", max: "100", weight: "40%" },
+  { id: "activities-exercise", name: "Activities/Exercise", type: "Activity", max: "100", weight: "20%" },
+  { id: "project", name: "Project", type: "Project", max: "100", weight: "20%" },
+  { id: "quizzes", name: "Quizzes", type: "Quiz", max: "100", weight: "20%" },
+  { id: "term-exam", name: "Term Exam (Midterm + Final)", type: "Term Exam", max: "100", weight: "30%" },
+  { id: "attendance-participation", name: "Attendance/Participation", type: "Attendance", max: "100", weight: "10%" },
 ];

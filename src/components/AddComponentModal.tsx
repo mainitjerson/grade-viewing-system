@@ -1,24 +1,27 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { Plus, Save, X } from "lucide-react";
 import type { GradeComponent } from "@/lib/types";
 
 export function AddComponentModal({
   onClose,
-  onAdd,
+  onSave,
+  component,
 }: {
   onClose: () => void;
-  onAdd: (component: GradeComponent) => void;
+  onSave: (component: Omit<GradeComponent, "id">) => void;
+  component?: GradeComponent;
 }) {
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
-    onAdd({
+    onSave({
       name: String(form.get("name")),
       type: String(form.get("type")),
       max: String(form.get("max")),
       weight: `${form.get("weight")}%`,
     });
+    onClose();
   };
 
   return (
@@ -26,8 +29,8 @@ export function AddComponentModal({
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-title">
           <div>
-            <h2>Add component</h2>
-            <p>Enter the details below to get started.</p>
+            <h2>{component ? "Edit component" : "Add component"}</h2>
+            <p>{component ? "Update the grade component details." : "Enter the grade component details."}</p>
           </div>
           <button onClick={onClose} aria-label="Close">
             <X size={20} />
@@ -36,22 +39,36 @@ export function AddComponentModal({
         <form onSubmit={handleSubmit}>
           <label>
             Component name
-            <input name="name" required placeholder="e.g. Activities" />
+            <input name="name" required maxLength={150} defaultValue={component?.name} placeholder="e.g. Activities/Exercise" />
           </label>
           <label>
             Type
-            <input name="type" required placeholder="e.g. Coursework" />
+            <input name="type" required maxLength={50} defaultValue={component?.type} placeholder="e.g. Activity" />
           </label>
           <label>
             Maximum score
-            <input name="max" type="number" min="1" required placeholder="100" />
+            <input name="max" type="number" min="1" required defaultValue={component?.max ?? "100"} placeholder="100" />
           </label>
           <label>
             Weight (%)
-            <input name="weight" type="number" min="0" max="100" required placeholder="30" />
+            <input
+              name="weight"
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              required
+              defaultValue={component?.weight.replace("%", "")}
+              placeholder="20"
+            />
           </label>
           <button className="primary-button" type="submit">
-            <Plus size={16} /> Add component
+            {component ? (
+              <Save size={16} />
+            ) : (
+              <Plus size={16} />
+            )}
+            {component ? "Save changes" : "Add component"}
           </button>
         </form>
       </div>

@@ -13,7 +13,7 @@ export type Subject = {
 
 export type Student = { id: string; name: string; email: string; status: string };
 
-export type GradeComponent = { name: string; type: string; max: string; weight: string };
+export type GradeComponent = { id: string; name: string; type: string; max: string; weight: string };
 
 export type AdminSubject = {
   id: string;
