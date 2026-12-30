@@ -1,0 +1,49 @@
+.toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(360px, calc(100vw - 32px));
+  padding: 14px 15px;
+  border: 1px solid;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 28px #21151a24;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.toast span {
+  flex: 1;
+}
+
+.toast button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.success {
+  border-color: #cfe7d2;
+  color: #287333;
+}
+
+.error {
+  border-color: #efc8ce;
+  color: #a6192e;
+}
+
+@media (max-width: 430px) {
+  .toast {
+    right: 16px;
+    bottom: 16px;
+  }
+}
