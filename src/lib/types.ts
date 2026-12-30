@@ -13,6 +13,19 @@ export type Subject = {
 
 export type Student = { id: string; name: string; email: string; status: string };
 
+export type AdminStudent = {
+  id: string;
+  student_id: string;
+  first_name: string;
+  middle_name: string | null;
+  last_name: string;
+  email: string;
+  course_program: string;
+  year_level: number;
+  status: "ACTIVE" | "INACTIVE" | "GRADUATED" | "DROPPED";
+  has_account: boolean;
+};
+
 export type GradeComponent = { id: string; name: string; type: string; max: string; weight: string };
 
 export type AdminSubject = {
