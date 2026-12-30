@@ -1,5 +1,19 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## PostgreSQL setup with pgAdmin
+
+1. In pgAdmin, create a database named `grade_viewing_system`.
+2. Select that database, open **Tools → Query Tool**, load `database/schema.sql`, and execute it to create the tables.
+3. Copy `.env.example` to `.env.local` in the project root and set `DATABASE_URL` to your PostgreSQL connection string. URL-encode special characters in the password if needed. Keep `.env.local` private.
+4. Set `SESSION_SECRET` to a private random value of at least 32 characters. For example, generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+5. Add an admin record to `admins` and a student record to `students` with its corresponding `accounts` row. Student login uses `students.email`; admin login uses `admins.email`. Both password fields must contain hashes created with PostgreSQL `crypt(password, gen_salt('bf'))`, not plaintext.
+6. The server-side PostgreSQL pool is available from `src/lib/db.ts` with `getDbPool()`.
+7. Start the app and open `http://localhost:3000/api/db-check`. A successful connection returns `{"connected":true}`; a failure returns HTTP 503. Check the dev-server terminal for the underlying error.
+
+Successful student logins open the student dashboard; admin logins open the administration view. Sessions are signed and stored in an HTTP-only cookie. Student accounts lock for 15 minutes after five consecutive failed password attempts.
+
+The grade and admin management pages still display demo data; only authentication and role-based routing are connected to PostgreSQL so far.
+
 ## Getting Started
 
 First, run the development server:
