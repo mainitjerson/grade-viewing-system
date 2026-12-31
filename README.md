@@ -12,7 +12,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 Successful student logins open the student dashboard; admin logins open the administration view. Sessions are signed and stored in an HTTP-only cookie. Student accounts lock for 15 minutes after five consecutive failed password attempts.
 
-The Students and Subjects admin pages read and create records in PostgreSQL. Student records are stored in `students`; portal credentials are managed separately in `accounts`, and the Students page indicates whether an account is linked. Grade, component, and score management still display demo data.
+The Students and Subjects admin pages read and create records in PostgreSQL. Student records are stored in `students`; portal credentials are managed separately in `accounts`, and the Students page indicates whether an account is linked. Admins can add school-year and semester records from the Terms page; those terms are available when enrolling students. Grade, component, and score management still display demo data.
 
 ## Getting Started
 

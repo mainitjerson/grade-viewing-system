@@ -9,19 +9,28 @@ function isPostgresError(error: unknown, code: string): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === code;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await getAuthSession();
   if (!session) return Response.json({ error: "Authentication required." }, { status: 401 });
   if (session.role !== "admin") return Response.json({ error: "Admin access required." }, { status: 403 });
 
   try {
+    const searchTerm = new URL(request.url).searchParams.get("q")?.trim() ?? "";
+    const whereClause = searchTerm
+      ? `WHERE s.student_id ILIKE $1
+           OR concat_ws(' ', s.first_name, s.middle_name, s.last_name) ILIKE $1`
+      : "";
+    const limitClause = searchTerm ? "LIMIT 10" : "";
     const result = await getDbPool().query<StudentRow>(
       `SELECT s.id, s.student_id, s.first_name, s.middle_name, s.last_name,
               s.email, s.course_program, s.year_level, s.status,
               (a.id IS NOT NULL) AS has_account
        FROM students s
        LEFT JOIN accounts a ON a.student_id = s.id
+       ${whereClause}
        ORDER BY s.last_name, s.first_name, s.student_id`
+       + ` ${limitClause}`,
+      searchTerm ? [`%${searchTerm}%`] : []
     );
     return Response.json({ students: result.rows });
   } catch (error) {

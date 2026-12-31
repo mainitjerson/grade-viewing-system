@@ -1,8 +1,10 @@
-import { BookOpen, ClipboardList, FileBarChart2, Settings, Users } from "lucide-react";
+import { BookOpen, CalendarDays, ClipboardList, FileBarChart2, Settings, UserPlus, Users } from "lucide-react";
 import type { GradeComponent, Student } from "./types";
 
 export const adminNav = [
   { label: "Students", icon: Users, path: "/admin" },
+  { label: "Enroll Student", icon: UserPlus, path: "/admin/enrollments" },
+  { label: "Terms", icon: CalendarDays, path: "/admin/terms" },
   { label: "Subjects", icon: BookOpen, path: "/admin/subjects" },
   { label: "Grade Components", icon: ClipboardList, path: "/admin/components" },
   { label: "Scores", icon: FileBarChart2, path: "/admin/scores" },

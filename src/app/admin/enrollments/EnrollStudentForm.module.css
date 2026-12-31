@@ -1,0 +1,207 @@
+:global(.admin-table-card).enrollmentCard {
+  overflow: visible;
+}
+
+.tabs {
+  display: flex;
+  width: fit-content;
+  gap: 4px;
+  margin-bottom: 20px;
+  padding: 4px;
+  border: 1px solid #e9e6e1;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.tab {
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #716c67;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: #fbf5f5;
+  color: #a6192e;
+}
+
+.activeTab,
+.activeTab:hover {
+  background: #a6192e;
+  color: #fff;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 0 22px 24px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  color: #4c4742;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid #e5e2dd;
+  border-radius: 7px;
+  color: #333;
+  background: #fff;
+  font: inherit;
+  font-weight: 400;
+}
+
+.field input:focus,
+.field select:focus {
+  outline: 1px solid #a6192e;
+  border-color: #a6192e;
+}
+
+.combobox {
+  position: relative;
+}
+
+.options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid #e9e5e0;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 5px 16px #463b2818;
+}
+
+.option {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px;
+  border: 0;
+  border-radius: 5px;
+  background: #fff;
+  color: #49443f;
+  text-align: left;
+  cursor: pointer;
+}
+
+.option:hover,
+.option:focus-visible {
+  outline: 0;
+  background: #fbf5f5;
+}
+
+.option strong {
+  font-size: 11px;
+}
+
+.option span,
+.searchHint {
+  color: #918b84;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.searchHint {
+  margin-top: 2px;
+}
+
+.message {
+  margin: 0;
+  color: #a6192e;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.success {
+  color: #398242;
+}
+
+.submit {
+  align-self: flex-start;
+}
+
+.tableHeading {
+  border-top: 1px solid #f0eeeb;
+}
+
+.enrollmentList {
+  margin-top: 24px;
+}
+
+.listTitle {
+  align-items: flex-start;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.filterSelect {
+  height: 36px;
+  max-width: 190px;
+  padding: 0 9px;
+  border: 1px solid #e9e5e0;
+  border-radius: 6px;
+  background: #fff;
+  color: #716c67;
+  font-size: 11px;
+}
+
+.filterSelect:focus {
+  outline: 1px solid #a6192e;
+  border-color: #a6192e;
+}
+
+.tableFooter {
+  padding: 12px 22px;
+  border-top: 1px solid #f0eeeb;
+  color: #99928c;
+  font-size: 10px;
+}
+
+@media (max-width: 760px) {
+  .fields {
+    grid-template-columns: 1fr;
+  }
+
+  .listTitle {
+    flex-direction: column;
+  }
+
+  .filters {
+    width: 100%;
+  }
+
+  .filters > * {
+    flex: 1;
+  }
+}
