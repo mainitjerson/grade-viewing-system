@@ -14,6 +14,7 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE TYPE student_status AS ENUM ('ACTIVE', 'INACTIVE', 'GRADUATED', 'DROPPED');
 CREATE TYPE semester_type AS ENUM ('FIRST_SEM', 'SECOND_SEM', 'SUMMER');
 CREATE TYPE component_type AS ENUM ('ACTIVITY', 'QUIZ', 'TERM_EXAM', 'PROJECT', 'OTHER');
+CREATE TYPE component_status AS ENUM ('ACTIVE', 'ARCHIVED');
 CREATE TYPE post_status AS ENUM ('DRAFT', 'POSTED');
 CREATE TYPE grade_remarks AS ENUM ('PASSED', 'FAILED', 'INCOMPLETE', 'DROPPED');
 
@@ -122,6 +123,8 @@ CREATE TABLE grade_components (
     component_name     VARCHAR(150) NOT NULL,
     max_score          NUMERIC(6,2) NOT NULL,
     weight_percentage  NUMERIC(5,2),
+    display_order      SMALLINT NOT NULL DEFAULT 0,
+    status             component_status NOT NULL DEFAULT 'ACTIVE',
     created_by         UUID NOT NULL REFERENCES admins(id) ON DELETE RESTRICT,
     created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -10,21 +10,120 @@ import {
   ChevronDown,
   CircleHelp,
   ClipboardList,
-  Clock3,
   FileBarChart2,
   GraduationCap,
   LockKeyhole,
-  Users,
 } from "lucide-react";
 import { StudentLayout } from "@/components/StudentLayout";
 import { Badge } from "@/components/Badge";
-import { subjects } from "@/lib/subjects-data";
+
+type PostedGradeComponent = {
+  id: string;
+  componentType: string;
+  componentName: string;
+  maxScore: number;
+  rawScore: number;
+  datePosted: string | null;
+};
+
+type StudentEnrollmentGrades = {
+  enrollmentId: string;
+  subjectCode: string;
+  subjectTitle: string;
+  schoolYear: string;
+  semester: string;
+  totalComponents: number;
+  runningGrade: number | null;
+  gradeEquivalent: string | null;
+  postedComponents: PostedGradeComponent[];
+};
+
+const semesterNames: Record<string, string> = {
+  FIRST_SEM: "1st Sem",
+  SECOND_SEM: "2nd Sem",
+  SUMMER: "Summer",
+};
+
+function termName(enrollment: StudentEnrollmentGrades) {
+  return `${enrollment.schoolYear} — ${semesterNames[enrollment.semester] ?? enrollment.semester}`;
+}
+
+function componentCategory(component: PostedGradeComponent) {
+  if (component.componentType === "ACTIVITY") return "Activities";
+  if (component.componentType === "QUIZ") return "Quizzes";
+  if (component.componentType === "PROJECT") return "Projects";
+  if (component.componentType === "TERM_EXAM") return "Term Exams";
+  if (/attendance|participation/i.test(component.componentName)) return "Attendance / Participation";
+  return "Other";
+}
 
 export function StudentDashboard({ studentName }: { studentName: string }) {
-  const [subject, setSubject] = useState(Object.keys(subjects)[0]);
-  const data = subjects[subject];
-  const posted = data.categories.flatMap((c) => c.items).filter((i) => i.posted).length;
-  const total = data.categories.flatMap((c) => c.items).length;
+  const [enrollments, setEnrollments] = useState<StudentEnrollmentGrades[]>([]);
+  const [selectedEnrollmentId, setSelectedEnrollmentId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadGrades() {
+      try {
+        const response = await fetch("/api/student/grades", {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        const result = await response.json() as {
+          error?: string;
+          enrollments?: StudentEnrollmentGrades[];
+        };
+        const availableEnrollments = result.enrollments;
+        if (!response.ok || !Array.isArray(availableEnrollments)) {
+          throw new Error(result.error || "Could not load your posted grades.");
+        }
+        setEnrollments(availableEnrollments);
+        setSelectedEnrollmentId((current) =>
+          availableEnrollments.some((enrollment) => enrollment.enrollmentId === current)
+            ? current
+            : availableEnrollments[0]?.enrollmentId ?? "",
+        );
+        setError("");
+      } catch (loadError) {
+        if (!controller.signal.aborted) {
+          setError(loadError instanceof Error ? loadError.message : "Could not load your posted grades.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+
+    void loadGrades();
+    const refreshTimer = window.setInterval(() => void loadGrades(), 30_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(refreshTimer);
+    };
+  }, []);
+
+  const selectedEnrollment = enrollments.find(
+    (enrollment) => enrollment.enrollmentId === selectedEnrollmentId,
+  ) ?? null;
+  const gradeGroups = useMemo(() => {
+    if (!selectedEnrollment) return [];
+    const groups = new Map<string, PostedGradeComponent[]>();
+    for (const component of selectedEnrollment.postedComponents) {
+      const name = componentCategory(component);
+      const current = groups.get(name) ?? [];
+      current.push(component);
+      groups.set(name, current);
+    }
+    return Array.from(groups, ([name, components]) => ({ name, components }));
+  }, [selectedEnrollment]);
+
+  const postedCount = selectedEnrollment?.postedComponents.length ?? 0;
+  const totalComponents = selectedEnrollment?.totalComponents ?? 0;
+  const grade = selectedEnrollment?.runningGrade ?? null;
+  const progress = grade === null ? 0 : Math.max(0, Math.min(100, grade));
+  const currentTerm = selectedEnrollment ? termName(selectedEnrollment) : "No term selected";
 
   return (
     <StudentLayout studentName={studentName}>
@@ -40,11 +139,11 @@ export function StudentDashboard({ studentName }: { studentName: string }) {
             <h1>
               Good day, {studentName.split(" ")[0]} <span className="wave">✦</span>
             </h1>
-            <p>Here&apos;s an overview of your academic performance.</p>
+            <p>Here&apos;s an overview of your posted scores.</p>
           </div>
           <div className="date-chip">
             <CalendarDays size={16} />
-            <span>First Semester, 2024–2025</span>
+            <span>{currentTerm}</span>
           </div>
         </div>
 
@@ -53,36 +152,46 @@ export function StudentDashboard({ studentName }: { studentName: string }) {
             <section className="subject-card">
               <div className="subject-card-top">
                 <div>
-                  <span className="overline">CURRENT SUBJECT</span>
+                  <span className="overline">ENROLLED SUBJECT</span>
                   <div className="subject-name-row">
                     <div className="subject-icon">
                       <BookOpen size={20} />
                     </div>
                     <div>
-                      <h2>{subject}</h2>
+                      <h2>{selectedEnrollment?.subjectTitle ?? "Your subjects"}</h2>
                       <p>
-                        {data.code} <span>·</span> General Education
+                        {selectedEnrollment
+                          ? `${selectedEnrollment.subjectCode} · ${currentTerm}`
+                          : "Subjects you're enrolled in appear here"}
                       </p>
                     </div>
                   </div>
                 </div>
-                <label className="subject-select">
-                  <span className="sr-only">Select subject</span>
-                  <select value={subject} onChange={(e) => setSubject(e.target.value)}>
-                    {Object.keys(subjects).map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
-                  <span>Change subject</span>
-                  <ChevronDown size={15} />
-                </label>
+                {enrollments.length > 0 && (
+                  <label className="subject-select">
+                    <span className="sr-only">Select subject and term</span>
+                    <select
+                      value={selectedEnrollmentId}
+                      onChange={(event) => setSelectedEnrollmentId(event.target.value)}
+                      aria-label="Select subject and term"
+                    >
+                      {enrollments.map((enrollment) => (
+                        <option key={enrollment.enrollmentId} value={enrollment.enrollmentId}>
+                          {enrollment.subjectCode} — {enrollment.subjectTitle} · {termName(enrollment)}
+                        </option>
+                      ))}
+                    </select>
+                    <span>Change subject</span>
+                    <ChevronDown size={15} />
+                  </label>
+                )}
               </div>
               <div className="subject-meta">
                 <span>
-                  <Users size={15} /> {data.instructor}
+                  <CalendarDays size={15} /> {currentTerm}
                 </span>
                 <span>
-                  <Clock3 size={15} /> {data.schedule}
+                  <ClipboardList size={15} /> {postedCount} of {totalComponents} components posted
                 </span>
               </div>
             </section>
@@ -93,10 +202,10 @@ export function StudentDashboard({ studentName }: { studentName: string }) {
                   <span /> YOUR PERFORMANCE
                 </div>
                 <h2>Grade breakdown</h2>
-                <p>A closer look at your scores for this subject.</p>
+                <p>Scores appear here after your instructor posts them.</p>
               </div>
               <span className="updated">
-                <span /> Updated Sep 20, 2024
+                <span /> Refreshes automatically
               </span>
             </div>
 
@@ -106,36 +215,40 @@ export function StudentDashboard({ studentName }: { studentName: string }) {
                 <span>SCORE</span>
                 <span>STATUS</span>
               </div>
-              {data.categories.map((category, index) => (
-                <div className="category" key={category.name}>
+              {loading ? (
+                <div className="grade-row"><span>Loading your posted scores...</span></div>
+              ) : error ? (
+                <div className="grade-row" role="alert">{error}</div>
+              ) : !selectedEnrollment ? (
+                <div className="grade-row">You are not enrolled in any subjects yet.</div>
+              ) : gradeGroups.length === 0 ? (
+                <div className="grade-row">No scores have been posted for this subject yet.</div>
+              ) : gradeGroups.map((group, index) => (
+                <div className="category" key={group.name}>
                   <div className="category-heading">
-                    <div className={`category-icon icon-${index}`}>
+                    <div className={`category-icon icon-${index % 3}`}>
                       <ClipboardList size={16} />
                     </div>
                     <div>
-                      <strong>{category.name}</strong>
-                      <small>{category.weight}</small>
-                    </div>
-                    <div className="category-average">
-                      <small>CATEGORY AVERAGE</small>
-                      <strong>{category.average}</strong>
+                      <strong>{group.name}</strong>
+                      <small>{group.components.length} posted {group.components.length === 1 ? "score" : "scores"}</small>
                     </div>
                   </div>
-                  {category.items.map((item) => (
-                    <div className="grade-row" key={item.name}>
+                  {group.components.map((component) => (
+                    <div className="grade-row" key={component.id}>
                       <div className="grade-name">
-                        <strong>{item.name}</strong>
-                        <small>{item.detail}</small>
+                        <strong>{component.componentName}</strong>
+                        <small>{component.datePosted ?? "Posted"}</small>
                       </div>
-                      <span className={`score ${!item.posted ? "muted-score" : ""}`}>{item.score}</span>
-                      <Badge posted={item.posted} />
+                      <span className="score">{component.rawScore} / {component.maxScore}</span>
+                      <Badge posted />
                     </div>
                   ))}
                 </div>
               ))}
             </div>
             <p className="grade-note">
-              <CircleHelp size={15} /> Grades are displayed as they are posted by your instructor.
+              <CircleHelp size={15} /> Only scores posted by your instructor are visible here.
             </p>
           </div>
 
@@ -147,33 +260,31 @@ export function StudentDashboard({ studentName }: { studentName: string }) {
                   <FileBarChart2 size={18} />
                 </span>
               </div>
-              <p className="summary-label">Current computed grade</p>
+              <p className="summary-label">Running grade from posted scores</p>
               <div className="big-grade">
-                {data.grade}
-                <span>%</span>
+                {grade === null ? "—" : grade.toFixed(2)}
+                {grade !== null && <span>%</span>}
               </div>
               <div className="grade-progress">
-                <span style={{ width: `${data.grade}%` }} />
+                <span style={{ width: `${progress}%` }} />
               </div>
               <div className="summary-caption">
                 <span>Based on posted scores</span>
                 <strong>
-                  <CheckCircle2 size={14} /> Passing
+                  <CheckCircle2 size={14} /> Current
                 </strong>
               </div>
               <div className="summary-divider" />
               <div className="summary-line">
-                <span>Grade equivalent</span>
-                <strong>{data.equivalent}</strong>
+                <span>Components posted</span>
+                <strong>{postedCount} <span>/ {totalComponents}</span></strong>
               </div>
               <div className="summary-line">
-                <span>Components posted</span>
-                <strong>
-                  {posted} <span>/ {total}</span>
-                </strong>
+                <span>Grade equivalent</span>
+                <strong>{selectedEnrollment?.gradeEquivalent ?? "—"}</strong>
               </div>
               <div className="summary-foot">
-                <span className="gold-spark">✦</span> Keep up the great work!
+                <span className="gold-spark">✦</span> New scores appear when posted.
               </div>
             </section>
 
@@ -182,7 +293,7 @@ export function StudentDashboard({ studentName }: { studentName: string }) {
                 <GraduationCap size={19} />
               </div>
               <h3>A little reminder</h3>
-              <p>Your grades may change as your instructor posts more scores. Check back regularly for updates.</p>
+              <p>Your grades update when your instructor posts scores. This page checks for updates automatically.</p>
               <div className="info-divider" />
               <span>Questions about a grade?</span>
               <p className="info-last">Please reach out to your subject instructor directly.</p>
