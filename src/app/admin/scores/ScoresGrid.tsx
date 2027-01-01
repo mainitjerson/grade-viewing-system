@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { Plus, MoreHorizontal, X } from "lucide-react";
+import type { GradeBreakdown } from "@/lib/grade-computation";
 import {
   addComponent,
   removeOrArchiveComponent,
@@ -46,11 +47,13 @@ type ScoreStudent = {
   postedCount: number;
   runningAverage: number | null;
   gradeEquivalent: string | null;
+  gradeBreakdown: GradeBreakdown;
   scores: Record<string, StudentScore>;
 };
 
 type ScoreSheet = {
   components: ScoreComponent[];
+  weights: GradeBreakdown["weights"];
   students: ScoreStudent[];
   scoreCount: number;
   postedScoreCount: number;
@@ -96,6 +99,41 @@ const componentTypes: AddComponentForm["componentType"][] = [
 ];
 
 const BULK_POSTING_COMPONENT_THRESHOLD = 5;
+
+type ScoreGroup = {
+  key: "activityProject" | "quiz" | "attendance" | "termExam" | "other";
+  label: string;
+  components: ScoreComponent[];
+};
+
+function getScoreGroups(components: ScoreComponent[]): ScoreGroup[] {
+  const groups: ScoreGroup[] = [
+    { key: "activityProject", label: "Activities / Projects", components: [] },
+    { key: "quiz", label: "Quizzes", components: [] },
+    { key: "attendance", label: "Attendance", components: [] },
+    { key: "termExam", label: "Term Exams", components: [] },
+    { key: "other", label: "Other", components: [] },
+  ];
+
+  for (const component of components) {
+    const key = component.componentType === "QUIZ"
+      ? "quiz"
+      : component.componentType === "TERM_EXAM"
+        ? "termExam"
+        : /attendance|participation/i.test(component.componentName)
+          ? "attendance"
+          : component.componentType === "ACTIVITY" || component.componentType === "PROJECT"
+            ? "activityProject"
+            : "other";
+    groups.find((group) => group.key === key)?.components.push(component);
+  }
+
+  return groups;
+}
+
+function displayWeight(weight: number) {
+  return `${Number.isInteger(weight) ? weight : Number(weight.toFixed(2))}%`;
+}
 
 function isComponentType(value: string): value is AddComponentForm["componentType"] {
   return value === "ACTIVITY"
@@ -422,6 +460,107 @@ export default function ScoresGrid() {
 
   const selectedSubject = subjects.find((subject) => subject.subject_code === subjectCode);
   const selectedTerm = terms.find((term) => term.id === termId);
+  const scoreGroups = getScoreGroups(sheet?.components ?? []);
+  const visibleScoreGroups = scoreGroups.filter((group) => group.key !== "other" || group.components.length > 0);
+  const scoreSheetColSpan = (sheet?.components.length ?? 0) + 8;
+
+  function renderComponentHeader(component: ScoreComponent) {
+    return (
+      <th key={component.id} className={styles.componentHeader}>
+        <div className={styles.componentTitle}>
+          <span className={styles.componentName} title={component.componentName}>
+            {component.componentName}
+          </span>
+          <details className={styles.menu}>
+            <summary aria-label={`Actions for ${component.componentName}`} title="Column actions">
+              <MoreHorizontal size={15} />
+            </summary>
+            <div className={styles.menuItems}>
+              <button
+                type="button"
+                disabled={busyComponent === component.id || updatingAllScores}
+                onClick={() => editComponent(component)}
+              >
+                Edit Component
+              </button>
+              <button
+                type="button"
+                className={styles.removeAction}
+                disabled={busyComponent === component.id || updatingAllScores}
+                onClick={() => void removeComponent(component)}
+              >
+                Remove Column
+              </button>
+            </div>
+          </details>
+        </div>
+        <span className={styles.componentMeta} aria-label={`Maximum score ${component.maxScore}`}>
+          {component.maxScore}
+        </span>
+        <span className={`${styles.componentState} ${component.allPosted ? styles.postedState : ""}`}>
+          <span className={`${styles.stateIndicatorDot} ${component.allPosted ? styles.postedDot : ""}`} />
+          {component.allPosted
+            ? `Posted ${component.postedCount}/${component.scoreCount}`
+            : component.scoreCount > 0
+              ? `Draft ${component.postedCount}/${component.scoreCount}`
+              : "No scores"}
+        </span>
+        <button
+          type="button"
+          className={styles.componentPostButton}
+          onClick={() => requestComponentPosting(component)}
+          disabled={component.scoreCount === 0 || busyComponent === component.id || updatingAllScores}
+        >
+          {busyComponent === component.id
+            ? "Updating..."
+            : component.allPosted
+              ? "Unpost"
+              : "Post"}
+        </button>
+      </th>
+    );
+  }
+
+  function renderStudentComponentScore(student: ScoreStudent, component: ScoreComponent) {
+    const key = cellKey(student.enrollmentId, component.id);
+    const stored = student.scores[component.id];
+    const value = editedValues[key] ?? stored?.rawScore.toString() ?? "";
+    const statusText = stored?.status === "POSTED" ? "Posted" : stored ? "Draft" : "Empty";
+    return (
+      <td key={component.id} className={styles.scoreCell}>
+        <div className={styles.scoreInputRow}>
+          <span
+            className={`${styles.scoreStatusDot} ${stored?.status === "POSTED" ? styles.scorePostedDot : ""}`}
+            title={statusText}
+            aria-label={statusText}
+          />
+          <input
+            className={stored?.status === "POSTED" ? styles.postedInput : ""}
+            type="number"
+            inputMode="decimal"
+            min="0"
+            max={component.maxScore}
+            step="any"
+            aria-label={`${component.componentName} score for ${student.name}`}
+            aria-invalid={Boolean(cellErrors[key])}
+            aria-describedby={cellErrors[key] ? `${key}-error` : undefined}
+            value={value}
+            disabled={savingCell === key || updatingAllScores}
+            onChange={(event) => {
+              setEditedValues((current) => ({ ...current, [key]: event.target.value }));
+              setCellErrors((current) => {
+                const next = { ...current };
+                delete next[key];
+                return next;
+              });
+            }}
+            onBlur={() => void saveScore(student, component)}
+          />
+        </div>
+        {cellErrors[key] && <small id={`${key}-error`} className={styles.cellError} role="alert">{cellErrors[key]}</small>}
+      </td>
+    );
+  }
 
   return (
     <>
@@ -520,63 +659,20 @@ export default function ScoresGrid() {
           <table className={styles.grid}>
             <thead>
               <tr>
-                <th className={styles.studentHeader}>STUDENT</th>
-                {sheet?.components.map((component) => (
-                  <th key={component.id} className={styles.componentHeader}>
-                    <div className={styles.componentTitle}>
-                      <span className={`${styles.componentDot} ${component.allPosted ? styles.postedDot : ""}`} />
-                      <span>{component.componentName}</span>
-                      <details className={styles.menu}>
-                        <summary aria-label={`Actions for ${component.componentName}`} title="Column actions">
-                          <MoreHorizontal size={17} />
-                        </summary>
-                        <div className={styles.menuItems}>
-                          <button
-                            type="button"
-                            disabled={busyComponent === component.id || updatingAllScores}
-                            onClick={() => editComponent(component)}
-                          >
-                            Edit Component
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.removeAction}
-                            disabled={busyComponent === component.id || updatingAllScores}
-                            onClick={() => void removeComponent(component)}
-                          >
-                            Remove Column
-                          </button>
-                        </div>
-                      </details>
-                    </div>
-                    <span className={styles.componentMeta}>
-                      {component.componentType.replace("_", " ")} · Actual Score · Max: {component.maxScore}
-                    </span>
-                    <span className={`${styles.componentState} ${component.allPosted ? styles.postedState : ""}`}>
-                      <span className={`${styles.stateIndicatorDot} ${component.allPosted ? styles.postedDot : ""}`} />
-                      {component.allPosted
-                        ? `Posted (${component.postedCount}/${component.scoreCount})`
-                        : component.scoreCount > 0
-                          ? `Draft (${component.postedCount}/${component.scoreCount} posted)`
-                          : "No scores"}
-                    </span>
-                    {(sheet?.components.length ?? 0) < BULK_POSTING_COMPONENT_THRESHOLD && (
-                      <button
-                        type="button"
-                        className={styles.componentPostButton}
-                        onClick={() => requestComponentPosting(component)}
-                        disabled={component.scoreCount === 0 || busyComponent === component.id || updatingAllScores}
-                      >
-                        {busyComponent === component.id
-                          ? "Updating..."
-                          : component.allPosted
-                            ? "Unpost Scores"
-                            : "Post Scores"}
-                      </button>
-                    )}
-                  </th>
-                ))}
-                <th className={styles.addHeader}>
+                <th rowSpan={2} className={styles.studentHeader}>NAME</th>
+                {visibleScoreGroups.map((group) => {
+                  const summaryColumns = group.key === "termExam" ? 3 : group.key === "other" ? 0 : 1;
+                  return (
+                    <th
+                      key={group.key}
+                      colSpan={group.components.length + summaryColumns}
+                      className={styles.groupHeader}
+                    >
+                      {group.label}
+                    </th>
+                  );
+                })}
+                <th rowSpan={2} className={styles.addHeader}>
                   <button
                     type="button"
                     className={styles.addButton}
@@ -590,12 +686,31 @@ export default function ScoresGrid() {
                     <Plus size={14} /> Add Component
                   </button>
                 </th>
-                <th className={styles.averageHeader}>RUNNING AVERAGE</th>
-                <th className={styles.equivalentHeader}>EQUIVALENT</th>
+              </tr>
+              <tr>
+                {visibleScoreGroups.flatMap((group) => {
+                  const componentHeaders = group.components.map(renderComponentHeader);
+                  if (group.key === "other") return componentHeaders;
+                  const contribution = (
+                    <th key={`${group.key}-weighted`} className={styles.summaryHeader}>
+                      Weighted
+                      <small>{displayWeight(sheet?.weights[group.key] ?? 0)}</small>
+                    </th>
+                  );
+                  if (group.key !== "termExam") return [...componentHeaders, contribution];
+                  return [
+                    ...componentHeaders,
+                    contribution,
+                    <th key="running-average-header" className={styles.averageHeader} title="Running average from posted scores">
+                      Running Grade
+                    </th>,
+                    <th key="equivalent-header" className={styles.equivalentHeader}>Equivalent</th>,
+                  ];
+                })}
               </tr>
               {addingComponent && (
                 <tr>
-                  <th colSpan={(sheet?.components.length ?? 0) + 4} className={styles.formCell}>
+                  <th colSpan={scoreSheetColSpan} className={styles.formCell}>
                     <strong className={styles.formHeading}>{editingComponentId ? "Edit Component" : "Add Component"}</strong>
                     <form className={styles.addForm} onSubmit={(event) => void submitComponent(event)}>
                       <label>
@@ -651,11 +766,11 @@ export default function ScoresGrid() {
             </thead>
             <tbody>
               {loadingOptions || loadingSheet ? (
-                <tr><td colSpan={(sheet?.components.length ?? 0) + 4}>Loading score sheet...</td></tr>
+                <tr><td colSpan={scoreSheetColSpan}>Loading score sheet...</td></tr>
               ) : !subjectCode || !termId ? (
-                <tr><td colSpan={4}>Select a subject and term to view scores.</td></tr>
+                <tr><td colSpan={scoreSheetColSpan}>Select a subject and term to view scores.</td></tr>
               ) : !sheetError && sheet && sheet.students.length === 0 ? (
-                <tr><td colSpan={sheet.components.length + 4}>No students are enrolled in this subject and term.</td></tr>
+                <tr><td colSpan={scoreSheetColSpan}>No students are enrolled in this subject and term.</td></tr>
               ) : sheet?.students.map((student) => (
                 <tr key={student.enrollmentId}>
                   <td className={styles.studentCell}>
@@ -663,58 +778,36 @@ export default function ScoresGrid() {
                     <span>{student.studentId}</span>
                     <small>{student.postedCount}/{sheet.components.length} posted</small>
                   </td>
-                  {sheet.components.map((component) => {
-                    const key = cellKey(student.enrollmentId, component.id);
-                    const stored = student.scores[component.id];
-                    const value = editedValues[key] ?? stored?.rawScore.toString() ?? "";
-                    return (
-                      <td key={component.id} className={styles.scoreCell}>
-                        <div className={styles.scoreInputRow}>
-                          <span className={`${styles.scoreStatus} ${stored?.status === "POSTED" ? styles.scorePosted : ""}`}>
-                            <span
-                              className={`${styles.scoreStatusDot} ${stored?.status === "POSTED" ? styles.postedDot : ""}`}
-                              aria-hidden="true"
-                            />
-                            {stored?.status === "POSTED" ? "Posted" : stored ? "Draft" : "Empty"}
-                          </span>
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            min="0"
-                            max={component.maxScore}
-                            step="any"
-                            aria-label={`${component.componentName} score for ${student.name}`}
-                            aria-invalid={Boolean(cellErrors[key])}
-                            aria-describedby={cellErrors[key] ? `${key}-error` : undefined}
-                            value={value}
-                            disabled={savingCell === key || updatingAllScores}
-                            onChange={(event) => {
-                              setEditedValues((current) => ({ ...current, [key]: event.target.value }));
-                              setCellErrors((current) => {
-                                const next = { ...current };
-                                delete next[key];
-                                return next;
-                              });
-                            }}
-                            onBlur={() => void saveScore(student, component)}
-                          />
-                        </div>
-                        {cellErrors[key] && <small id={`${key}-error`} className={styles.cellError} role="alert">{cellErrors[key]}</small>}
+                  {visibleScoreGroups.flatMap((group) => {
+                    const componentScores = group.components.map((component) =>
+                      renderStudentComponentScore(student, component));
+                    if (group.key === "other") return componentScores;
+                    const contribution = student.gradeBreakdown[group.key];
+                    const summaryCell = (
+                      <td key={`${group.key}-weighted`} className={styles.weightedCell}>
+                        {contribution === null ? "—" : contribution.toFixed(2)}
                       </td>
                     );
+                    if (group.key !== "termExam") return [...componentScores, summaryCell];
+                    return [
+                      ...componentScores,
+                      summaryCell,
+                      <td key="running-average" className={styles.averageCell}>
+                        {student.runningAverage === null ? "—" : student.runningAverage.toFixed(2)}
+                      </td>,
+                      <td key="grade-equivalent" className={styles.equivalentCell}>
+                        {student.gradeEquivalent ?? "—"}
+                      </td>,
+                    ];
                   })}
-                  <td aria-label="Add component column" />
-                  <td className={styles.averageCell}>
-                    {student.runningAverage === null ? "—" : `${student.runningAverage.toFixed(2)}%`}
-                  </td>
-                  <td className={styles.equivalentCell}>{student.gradeEquivalent ?? "—"}</td>
+                  <td aria-label="Add component column" className={styles.addCell} />
                 </tr>
               ))}
               {!loadingOptions && !loadingSheet && sheet && sheet.students.length > 0 && sheet.components.length === 0 && (
-                <tr><td colSpan={4} className={styles.emptyState}>No active grade components. Add a component to start entering scores.</td></tr>
+                <tr><td colSpan={scoreSheetColSpan} className={styles.emptyState}>No active grade components. Add a component to start entering scores.</td></tr>
               )}
               {sheetError && !loadingSheet && (
-                <tr><td colSpan={(sheet?.components.length ?? 0) + 4}>Score sheet unavailable.</td></tr>
+                <tr><td colSpan={scoreSheetColSpan}>Score sheet unavailable.</td></tr>
               )}
             </tbody>
           </table>

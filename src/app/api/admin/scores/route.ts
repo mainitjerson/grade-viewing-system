@@ -1,8 +1,8 @@
 import { getAuthSession } from "@/lib/auth";
 import { getDbPool } from "@/lib/db";
 import {
+  getGradeBreakdown,
   getGradeEquivalent,
-  getRunningGrade,
   type GradeComponentForCalculation,
   type GradeScoreForCalculation,
 } from "@/lib/grade-computation";
@@ -107,24 +107,28 @@ export async function GET(request: Request) {
         allPosted: counts.scoreCount > 0 && counts.scoreCount === counts.postedCount,
       };
     });
+    const weights = getGradeBreakdown("", componentsResult.rows, []).weights;
 
     return Response.json({
       components,
+      weights,
       scoreCount: totalScoreCount,
       postedScoreCount: totalPostedCount,
       allScoresPosted: totalScoreCount > 0 && totalPostedCount === totalScoreCount,
       students: enrollmentsResult.rows.map((enrollment) => {
-        const runningAverage = getRunningGrade(
+        const gradeBreakdown = getGradeBreakdown(
           enrollment.enrollment_id,
           componentsResult.rows,
           scoresResult.rows,
         );
+        const runningAverage = gradeBreakdown.runningGrade;
         return {
           enrollmentId: enrollment.enrollment_id,
           studentId: enrollment.student_id,
           name: [enrollment.first_name, enrollment.middle_name, enrollment.last_name].filter(Boolean).join(" "),
           postedCount: postedCounts.get(enrollment.enrollment_id) ?? 0,
           runningAverage,
+          gradeBreakdown,
           gradeEquivalent: getGradeEquivalent(runningAverage),
           scores: scoresByEnrollment.get(enrollment.enrollment_id) ?? {},
         };

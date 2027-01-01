@@ -42,6 +42,20 @@ export type GradeScoreForCalculation = {
   status: "DRAFT" | "POSTED";
 };
 
+export type GradeBreakdown = {
+  activityProject: number | null;
+  quiz: number | null;
+  attendance: number | null;
+  termExam: number | null;
+  runningGrade: number | null;
+  weights: {
+    activityProject: number;
+    quiz: number;
+    attendance: number;
+    termExam: number;
+  };
+};
+
 type GradeCategory = "activity" | "project" | "quiz" | "attendance" | "termExam";
 
 function isAttendanceComponent(component: GradeComponentForCalculation) {
@@ -104,14 +118,16 @@ function aggregateRatio(scores: { actual: number; total: number }[]) {
   return scores.reduce((sum, score) => sum + score.actual, 0) / totalScore;
 }
 
-export function getRunningGrade(
+export function getGradeBreakdown(
   enrollmentId: string,
   components: GradeComponentForCalculation[],
   scores: GradeScoreForCalculation[],
-): number | null {
+): GradeBreakdown {
   const postedScores = scores.filter((score) => score.status === "POSTED");
-  let runningGrade = 0;
-  let hasPostedCategory = false;
+  let activityProject: number | null = null;
+  let quiz: number | null = null;
+  let attendance: number | null = null;
+  let termExam: number | null = null;
 
   const activityScores = componentScore(
     enrollmentId,
@@ -121,8 +137,7 @@ export function getRunningGrade(
   );
   const activityRatio = aggregateRatio(activityScores);
   if (activityRatio !== null) {
-    runningGrade += activityRatio * categoryWeight(components, "activity");
-    hasPostedCategory = true;
+    activityProject = activityRatio * categoryWeight(components, "activity");
   }
 
   const quizScores = componentScore(
@@ -133,8 +148,7 @@ export function getRunningGrade(
   );
   const quizRatio = aggregateRatio(quizScores);
   if (quizRatio !== null) {
-    runningGrade += quizRatio * categoryWeight(components, "quiz");
-    hasPostedCategory = true;
+    quiz = quizRatio * categoryWeight(components, "quiz");
   }
 
   const projectScores = componentScore(
@@ -145,8 +159,8 @@ export function getRunningGrade(
   );
   if (projectScores.length > 0) {
     const averageProjectScore = projectScores.reduce((sum, score) => sum + score.actual, 0) / projectScores.length;
-    runningGrade += (averageProjectScore / 100) * categoryWeight(components, "project");
-    hasPostedCategory = true;
+    activityProject = (activityProject ?? 0)
+      + (averageProjectScore / 100) * categoryWeight(components, "project");
   }
 
   const attendanceScores = componentScore(
@@ -157,8 +171,7 @@ export function getRunningGrade(
   );
   if (attendanceScores.length > 0) {
     const averageAttendanceScore = attendanceScores.reduce((sum, score) => sum + score.actual, 0) / attendanceScores.length;
-    runningGrade += (averageAttendanceScore / 100) * categoryWeight(components, "attendance");
-    hasPostedCategory = true;
+    attendance = (averageAttendanceScore / 100) * categoryWeight(components, "attendance");
   }
 
   const termExamScores = componentScore(
@@ -172,9 +185,32 @@ export function getRunningGrade(
   if (midtermRatio !== null || finalRatio !== null) {
     const midtermContribution = (midtermRatio ?? 0) * GRADE_COMPONENT_WEIGHTS.examPortion;
     const finalContribution = (finalRatio ?? 0) * GRADE_COMPONENT_WEIGHTS.examPortion;
-    runningGrade += (midtermContribution + finalContribution) * categoryWeight(components, "termExam");
-    hasPostedCategory = true;
+    termExam = (midtermContribution + finalContribution) * categoryWeight(components, "termExam");
   }
 
-  return hasPostedCategory ? runningGrade : null;
+  const contributions = [activityProject, quiz, attendance, termExam]
+    .filter((contribution): contribution is number => contribution !== null);
+  return {
+    activityProject,
+    quiz,
+    attendance,
+    termExam,
+    runningGrade: contributions.length > 0
+      ? contributions.reduce((sum, contribution) => sum + contribution, 0)
+      : null,
+    weights: {
+      activityProject: categoryWeight(components, "activity") + categoryWeight(components, "project"),
+      quiz: categoryWeight(components, "quiz"),
+      attendance: categoryWeight(components, "attendance"),
+      termExam: categoryWeight(components, "termExam"),
+    },
+  };
+}
+
+export function getRunningGrade(
+  enrollmentId: string,
+  components: GradeComponentForCalculation[],
+  scores: GradeScoreForCalculation[],
+): number | null {
+  return getGradeBreakdown(enrollmentId, components, scores).runningGrade;
 }
