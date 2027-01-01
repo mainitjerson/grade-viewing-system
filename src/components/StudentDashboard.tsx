@@ -60,6 +60,7 @@ function componentCategory(component: PostedGradeComponent) {
 export function StudentDashboard({ studentName }: { studentName: string }) {
   const [enrollments, setEnrollments] = useState<StudentEnrollmentGrades[]>([]);
   const [selectedEnrollmentId, setSelectedEnrollmentId] = useState("");
+  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -223,29 +224,47 @@ export function StudentDashboard({ studentName }: { studentName: string }) {
                 <div className="grade-row">You are not enrolled in any subjects yet.</div>
               ) : gradeGroups.length === 0 ? (
                 <div className="grade-row">No scores have been posted for this subject yet.</div>
-              ) : gradeGroups.map((group, index) => (
-                <div className="category" key={group.name}>
-                  <div className="category-heading">
-                    <div className={`category-icon icon-${index % 3}`}>
-                      <ClipboardList size={16} />
-                    </div>
-                    <div>
-                      <strong>{group.name}</strong>
-                      <small>{group.components.length} posted {group.components.length === 1 ? "score" : "scores"}</small>
+              ) : gradeGroups.map((group, index) => {
+                const isExpanded = expandedCategories.has(group.name);
+                const panelId = `grade-category-${index}`;
+                return (
+                  <div className="category" key={group.name}>
+                    <button
+                      type="button"
+                      className="category-heading category-toggle"
+                      aria-expanded={isExpanded}
+                      aria-controls={panelId}
+                      onClick={() => setExpandedCategories((current) => {
+                        const next = new Set(current);
+                        if (next.has(group.name)) next.delete(group.name);
+                        else next.add(group.name);
+                        return next;
+                      })}
+                    >
+                      <span className={`category-icon icon-${index % 3}`}>
+                        <ClipboardList size={16} />
+                      </span>
+                      <span className="category-heading-copy">
+                        <strong>{group.name}</strong>
+                        <small>{group.components.length} posted {group.components.length === 1 ? "score" : "scores"}</small>
+                      </span>
+                      <ChevronDown className="category-toggle-chevron" size={17} aria-hidden="true" />
+                    </button>
+                    <div id={panelId} hidden={!isExpanded}>
+                      {group.components.map((component) => (
+                        <div className="grade-row" key={component.id}>
+                          <div className="grade-name">
+                            <strong>{component.componentName}</strong>
+                            <small>{component.datePosted ?? "Posted"}</small>
+                          </div>
+                          <span className="score">{component.rawScore} / {component.maxScore}</span>
+                          <Badge posted />
+                        </div>
+                      ))}
                     </div>
                   </div>
-                  {group.components.map((component) => (
-                    <div className="grade-row" key={component.id}>
-                      <div className="grade-name">
-                        <strong>{component.componentName}</strong>
-                        <small>{component.datePosted ?? "Posted"}</small>
-                      </div>
-                      <span className="score">{component.rawScore} / {component.maxScore}</span>
-                      <Badge posted />
-                    </div>
-                  ))}
-                </div>
-              ))}
+                );
+              })}
             </div>
             <p className="grade-note">
               <CircleHelp size={15} /> Only scores posted by your instructor are visible here.
